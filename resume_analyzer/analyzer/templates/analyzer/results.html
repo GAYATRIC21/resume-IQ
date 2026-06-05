@@ -1,0 +1,465 @@
+{% extends "analyzer/base.html" %}
+
+{% block title %}Analysis Results — ResumeIQ{% endblock %}
+
+{% block extra_css %}
+<style>
+  .results-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    flex-wrap: wrap;
+  }
+  .results-meta h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.3rem;
+  }
+  .results-meta p { font-size: 0.875rem; color: var(--text-muted); }
+  .header-actions { display: flex; gap: 0.5rem; }
+
+  /* STATUS */
+  .status-failed {
+    background: rgba(248,113,113,0.08);
+    border: 1px solid rgba(248,113,113,0.2);
+    border-radius: 12px;
+    padding: 2rem;
+    text-align: center;
+  }
+  .status-failed h2 { color: var(--red); font-family: 'Syne', sans-serif; margin-bottom: 0.5rem; }
+  .status-failed p { color: var(--text-muted); font-size: 0.875rem; }
+  .status-failed code {
+    display: block; margin-top: 1rem;
+    background: var(--surface2); border-radius: 6px;
+    padding: 0.75rem; font-size: 0.8rem; color: var(--red);
+    text-align: left; overflow-wrap: break-word;
+  }
+
+  /* SCORE HERO */
+  .score-hero {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2rem;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 2rem;
+    margin-bottom: 1.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .score-hero::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at 0 50%, rgba(124,106,247,0.08) 0%, transparent 60%);
+    pointer-events: none;
+  }
+  .score-circle {
+    position: relative;
+    width: 110px; height: 110px;
+    flex-shrink: 0;
+  }
+  .score-circle svg { transform: rotate(-90deg); }
+  .score-num {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .score-num .num {
+    font-family: 'Syne', sans-serif;
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .score-num .lbl {
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+  .score-details h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.125rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+  }
+  .score-details p { font-size: 0.875rem; color: var(--text-dim); line-height: 1.65; }
+  .score-meta {
+    display: flex; gap: 0.75rem; flex-wrap: wrap;
+    margin-top: 0.75rem;
+  }
+
+  /* SECTION SCORES */
+  .section-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+  }
+  .section-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem;
+  }
+  .section-label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 0.6rem;
+  }
+  .section-score-val {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1;
+    margin-bottom: 0.5rem;
+  }
+  .mini-bar {
+    height: 4px;
+    background: var(--surface2);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .mini-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 1s ease;
+  }
+
+  /* TWO COL */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+  @media (max-width: 640px) { .two-col { grid-template-columns: 1fr; } .score-hero { grid-template-columns: 1fr; } }
+
+  /* STRENGTHS / IMPROVEMENTS */
+  .insight-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+  }
+  .insight-card h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    display: flex; align-items: center; gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  .insight-list { list-style: none; display: flex; flex-direction: column; gap: 0.75rem; }
+  .insight-item {
+    padding: 0.75rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+  }
+  .insight-item.strength {
+    background: rgba(74,222,128,0.06);
+    border: 1px solid rgba(74,222,128,0.15);
+  }
+  .insight-item.improvement {
+    background: rgba(251,191,36,0.05);
+    border: 1px solid rgba(251,191,36,0.15);
+  }
+  .insight-item.improvement.high {
+    background: rgba(248,113,113,0.06);
+    border-color: rgba(248,113,113,0.2);
+  }
+  .insight-title {
+    font-weight: 600;
+    margin-bottom: 0.2rem;
+    display: flex; align-items: center; gap: 0.4rem;
+  }
+  .insight-detail { color: var(--text-dim); font-size: 0.82rem; line-height: 1.5; }
+
+  /* SKILLS */
+  .skills-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+  .skills-section h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .skills-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  @media (max-width: 640px) { .skills-cols { grid-template-columns: 1fr; } }
+  .skills-group-label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 0.6rem;
+  }
+  .tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+  .tag {
+    padding: 0.25rem 0.6rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 500;
+  }
+  .tag-found { background: rgba(74,222,128,0.1); color: var(--emerald); border: 1px solid rgba(74,222,128,0.2); }
+  .tag-missing { background: rgba(248,113,113,0.1); color: var(--red); border: 1px solid rgba(248,113,113,0.2); }
+  .tag-keyword { background: rgba(124,106,247,0.1); color: var(--accent); border: 1px solid rgba(124,106,247,0.2); }
+
+  /* ATS TIPS */
+  .ats-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin-bottom: 1.5rem;
+  }
+  .ats-section h3 {
+    font-family: 'Syne', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .ats-list { list-style: none; display: flex; flex-direction: column; gap: 0.6rem; }
+  .ats-item {
+    display: flex; align-items: flex-start; gap: 0.6rem;
+    font-size: 0.875rem; color: var(--text-dim);
+    padding: 0.6rem 0.75rem;
+    background: rgba(78,205,196,0.06);
+    border: 1px solid rgba(78,205,196,0.15);
+    border-radius: 8px;
+  }
+  .ats-item::before {
+    content: '→';
+    color: var(--accent3);
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="results-header">
+  <div class="results-meta">
+    <h1>Resume Analysis {% if analysis.job_title %}— {{ analysis.job_title }}{% endif %}</h1>
+    <p>{{ analysis.file_name|default:"Resume" }} &nbsp;·&nbsp; {{ analysis.created_at|date:"F j, Y · g:i A" }}</p>
+  </div>
+  <div class="header-actions">
+    <a href="/" class="btn btn-ghost">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4"/></svg>
+      New Analysis
+    </a>
+    <a href="/history/" class="btn btn-ghost">History</a>
+  </div>
+</div>
+
+{% if analysis.status == 'failed' %}
+<div class="status-failed">
+  <h2>Analysis Failed</h2>
+  <p>Something went wrong while analyzing your resume. Please try again.</p>
+  {% if analysis.error_message %}
+  <code>{{ analysis.error_message }}</code>
+  {% endif %}
+  <br>
+  <a href="/" class="btn btn-primary" style="margin-top:1rem">Try Again</a>
+</div>
+
+{% else %}
+
+<!-- SCORE HERO -->
+{% with score=analysis.overall_score %}
+{% if score >= 80 %}{% with color="#4ade80" %}
+{% include "analyzer/_score_hero.html" %}
+{% endwith %}{% elif score >= 60 %}{% with color="#60a5fa" %}
+{% include "analyzer/_score_hero.html" %}
+{% endwith %}{% elif score >= 40 %}{% with color="#fbbf24" %}
+{% include "analyzer/_score_hero.html" %}
+{% endwith %}{% else %}{% with color="#f87171" %}
+{% include "analyzer/_score_hero.html" %}
+{% endwith %}{% endif %}
+{% endwith %}
+
+<!-- Fallback inline score hero -->
+<div class="score-hero">
+  <div class="score-circle">
+    <svg width="110" height="110" viewBox="0 0 110 110">
+      <circle cx="55" cy="55" r="48" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="8"/>
+      <circle cx="55" cy="55" r="48" fill="none"
+        stroke="{% if analysis.overall_score >= 80 %}#4ade80{% elif analysis.overall_score >= 60 %}#60a5fa{% elif analysis.overall_score >= 40 %}#fbbf24{% else %}#f87171{% endif %}"
+        stroke-width="8"
+        stroke-linecap="round"
+        stroke-dasharray="{{ analysis.overall_score|default:0 }} 1000"
+        style="stroke-dasharray: calc({{ analysis.overall_score|default:0 }} * 3.016) 302;"/>
+    </svg>
+    <div class="score-num">
+      <span class="num" style="color:{% if analysis.overall_score >= 80 %}#4ade80{% elif analysis.overall_score >= 60 %}#60a5fa{% elif analysis.overall_score >= 40 %}#fbbf24{% else %}#f87171{% endif %}">
+        {{ analysis.overall_score|default:"—" }}
+      </span>
+      <span class="lbl">/ 100</span>
+    </div>
+  </div>
+  <div class="score-details">
+    <h2>{{ analysis.get_score_label }} Resume</h2>
+    <p>{{ analysis.summary|default:"Analysis complete." }}</p>
+    <div class="score-meta">
+      {% if analysis.job_title %}
+      <span class="badge badge-purple">{{ analysis.job_title }}</span>
+      {% endif %}
+      <span class="badge {% if analysis.overall_score >= 80 %}badge-emerald{% elif analysis.overall_score >= 60 %}badge-blue{% elif analysis.overall_score >= 40 %}badge-amber{% else %}badge-red{% endif %}">
+        {{ analysis.get_score_label }}
+      </span>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION SCORES -->
+{% if analysis.section_scores %}
+<div class="section-grid">
+  {% for section, score in analysis.section_scores.items %}
+  <div class="section-card">
+    <div class="section-label">{{ section|title|cut:"_" }}</div>
+    <div class="section-score-val" style="color:{% if score >= 80 %}var(--emerald){% elif score >= 60 %}var(--blue){% elif score >= 40 %}var(--amber){% else %}var(--red){% endif %}">
+      {{ score }}
+    </div>
+    <div class="mini-bar">
+      <div class="mini-bar-fill" style="width:{{ score }}%;background:{% if score >= 80 %}var(--emerald){% elif score >= 60 %}var(--blue){% elif score >= 40 %}var(--amber){% else %}var(--red){% endif %}"></div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- STRENGTHS & IMPROVEMENTS -->
+<div class="two-col">
+  <!-- Strengths -->
+  <div class="insight-card">
+    <h3>
+      <svg width="16" height="16" fill="none" stroke="var(--emerald)" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      Strengths
+    </h3>
+    {% if analysis.strengths %}
+    <ul class="insight-list">
+      {% for item in analysis.strengths %}
+      <li class="insight-item strength">
+        <div class="insight-title">✓ {{ item.title|default:item }}</div>
+        {% if item.detail %}<div class="insight-detail">{{ item.detail }}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p style="font-size:0.875rem;color:var(--text-muted)">No strengths identified.</p>
+    {% endif %}
+  </div>
+
+  <!-- Improvements -->
+  <div class="insight-card">
+    <h3>
+      <svg width="16" height="16" fill="none" stroke="var(--amber)" stroke-width="2" viewBox="0 0 24 24"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+      Improvements
+    </h3>
+    {% if analysis.improvements %}
+    <ul class="insight-list">
+      {% for item in analysis.improvements %}
+      <li class="insight-item improvement {% if item.priority == 'high' %}high{% endif %}">
+        <div class="insight-title">
+          {% if item.priority == 'high' %}🔴{% elif item.priority == 'medium' %}🟡{% else %}🟢{% endif %}
+          {{ item.title|default:item }}
+        </div>
+        {% if item.detail %}<div class="insight-detail">{{ item.detail }}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p style="font-size:0.875rem;color:var(--text-muted)">No improvements to show.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- SKILLS -->
+{% if analysis.skills_found or analysis.skills_missing %}
+<div class="skills-section">
+  <h3>
+    <svg width="16" height="16" fill="none" stroke="var(--accent)" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+    Skills Analysis
+  </h3>
+  <div class="skills-cols">
+    {% if analysis.skills_found %}
+    <div>
+      <div class="skills-group-label">✓ Found in Resume ({{ analysis.skills_found|length }})</div>
+      <div class="tags">
+        {% for skill in analysis.skills_found %}
+        <span class="tag tag-found">{{ skill }}</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    {% if analysis.skills_missing %}
+    <div>
+      <div class="skills-group-label">✗ Recommended to Add ({{ analysis.skills_missing|length }})</div>
+      <div class="tags">
+        {% for skill in analysis.skills_missing %}
+        <span class="tag tag-missing">{{ skill }}</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<!-- KEYWORDS -->
+{% if analysis.keywords %}
+<div class="skills-section" style="margin-bottom:1.5rem">
+  <h3>
+    <svg width="16" height="16" fill="none" stroke="var(--accent)" stroke-width="2" viewBox="0 0 24 24"><path d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14"/></svg>
+    Keywords Detected
+  </h3>
+  <div class="tags">
+    {% for kw in analysis.keywords %}
+    <span class="tag tag-keyword">{{ kw }}</span>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ATS TIPS -->
+{% if analysis.ats_tips %}
+<div class="ats-section">
+  <h3>
+    <svg width="16" height="16" fill="none" stroke="var(--accent3)" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+    ATS Optimization Tips
+  </h3>
+  <ul class="ats-list">
+    {% for tip in analysis.ats_tips %}
+    <li class="ats-item">{{ tip }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Animate section score bars on load
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.mini-bar-fill').forEach(bar => {
+      const width = bar.style.width;
+      bar.style.width = '0';
+      setTimeout(() => bar.style.width = width, 100);
+    });
+  });
+</script>
+{% endblock %}

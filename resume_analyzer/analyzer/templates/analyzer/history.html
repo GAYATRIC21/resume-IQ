@@ -1,0 +1,113 @@
+{% extends "analyzer/base.html" %}
+
+{% block title %}History — ResumeIQ{% endblock %}
+
+{% block extra_css %}
+<style>
+  .page-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 2rem;
+  }
+  .page-header h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .analyses-list { display: flex; flex-direction: column; gap: 0.75rem; }
+  .analysis-row {
+    display: grid;
+    grid-template-columns: 70px 1fr auto auto;
+    align-items: center;
+    gap: 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+    transition: all 0.15s;
+    text-decoration: none;
+    color: inherit;
+  }
+  .analysis-row:hover { border-color: rgba(124,106,247,0.3); background: var(--surface2); }
+  .row-score {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1;
+    text-align: center;
+  }
+  .row-info h3 { font-size: 0.9rem; font-weight: 600; margin-bottom: 0.2rem; }
+  .row-info p { font-size: 0.8rem; color: var(--text-muted); }
+  .row-date { font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; }
+  .row-actions { display: flex; gap: 0.4rem; }
+  .btn-sm {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.78rem;
+    border-radius: 6px;
+  }
+  .empty-state {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: var(--text-muted);
+  }
+  .empty-state h2 {
+    font-family: 'Syne', sans-serif;
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+    color: var(--text);
+  }
+  @media (max-width: 600px) {
+    .analysis-row { grid-template-columns: 60px 1fr; }
+    .row-date, .row-actions { grid-column: 2; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1>History</h1>
+  <a href="/" class="btn btn-primary">
+    <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 4v16m8-8H4"/></svg>
+    New Analysis
+  </a>
+</div>
+
+{% if analyses %}
+<div class="analyses-list">
+  {% for a in analyses %}
+  <div class="analysis-row">
+    <div class="row-score" style="color:{% if a.overall_score >= 80 %}var(--emerald){% elif a.overall_score >= 60 %}var(--blue){% elif a.overall_score >= 40 %}var(--amber){% elif a.status == 'failed' %}var(--red){% else %}var(--text-muted){% endif %}">
+      {% if a.overall_score %}{{ a.overall_score }}{% elif a.status == 'failed' %}✗{% else %}…{% endif %}
+    </div>
+    <div class="row-info">
+      <h3>{{ a.file_name|default:"Resume" }}</h3>
+      <p>
+        {% if a.job_title %}→ {{ a.job_title }} &nbsp;·&nbsp; {% endif %}
+        {% if a.status == 'completed' %}{{ a.get_score_label }}{% else %}{{ a.get_status_display }}{% endif %}
+      </p>
+    </div>
+    <div class="row-date">{{ a.created_at|date:"M j, Y" }}</div>
+    <div class="row-actions">
+      {% if a.status == 'completed' %}
+      <a href="/results/{{ a.pk }}/" class="btn btn-ghost btn-sm">View</a>
+      {% endif %}
+      <form method="post" action="/delete/{{ a.pk }}/" style="display:inline">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-ghost btn-sm"
+          onclick="return confirm('Delete this analysis?')"
+          style="color:var(--red);border-color:rgba(248,113,113,0.2)">Del</button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+  <div style="font-size:3rem;margin-bottom:1rem">📋</div>
+  <h2>No analyses yet</h2>
+  <p>Upload your first resume to get started.</p>
+  <a href="/" class="btn btn-primary" style="margin-top:1.5rem">Analyze a Resume</a>
+</div>
+{% endif %}
+{% endblock %}
